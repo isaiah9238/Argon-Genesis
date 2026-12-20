@@ -9,7 +9,33 @@ import { GoogleGenAI, ThinkingLevel, Modality, GenerateVideosOperation, LiveServ
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+function getPort(): number {
+  const portArgIndex = process.argv.indexOf('--port');
+  if (portArgIndex !== -1 && process.argv[portArgIndex + 1]) {
+    const val = parseInt(process.argv[portArgIndex + 1], 10);
+    if (!isNaN(val)) return val;
+  }
+  for (const arg of process.argv) {
+    if (arg.startsWith('--port=')) {
+      const val = parseInt(arg.slice(7), 10);
+      if (!isNaN(val)) return val;
+    }
+  }
+  return 3000;
+}
+
+function getHost(): string {
+  const hostArgIndex = process.argv.indexOf('--host');
+  if (hostArgIndex !== -1 && process.argv[hostArgIndex + 1]) {
+    return process.argv[hostArgIndex + 1];
+  }
+  for (const arg of process.argv) {
+    if (arg.startsWith('--host=')) {
+      return arg.slice(7);
+    }
+  }
+  return '0.0.0.0';
+}
 
 function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -398,7 +424,10 @@ async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -410,8 +439,21 @@ async function startServer() {
     });
   }
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`Genesis of Machine Cognition server listening on http://0.0.0.0:${PORT}`);
+  const port = getPort();
+  const host = getHost();
+
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (err.code === 'EADDRINUSE') {
+      console.error(`Port ${port} is already in use. Retrying or shutting down...`);
+    } else {
+      console.error('Server error:', err);
+    }
+  });
+
+  server.listen(port, host, () => {
+    console.log(`\n  ➜  Local:   http://localhost:${port}/`);
+    console.log(`  ➜  Network: http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${port}/\n`);
+    console.log(`Genesis of Machine Cognition server ready on http://${host}:${port}`);
   });
 }
 
